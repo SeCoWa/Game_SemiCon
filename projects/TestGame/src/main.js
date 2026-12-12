@@ -41,6 +41,22 @@ class TestScene extends Phaser.Scene {
       const color = Phaser.Display.Color.RandomRGB();
       circle.setFillStyle(color.color);
     });
+
+    const resetButton = this.add
+      .text(780, 20, 'Reset', {
+        fontFamily: 'sans-serif',
+        fontSize: '24px',
+        color: '#ffffff',
+        backgroundColor: '#3355aa',
+        padding: { x: 14, y: 8 }
+      })
+      .setOrigin(1, 0)
+      .setInteractive({ useHandCursor: true });
+
+    resetButton.on('pointerup', () => {
+      circle.setPosition(400, 300);
+      circle.setFillStyle(0xffffff);
+    });
   }
 }
 
