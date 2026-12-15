@@ -8,6 +8,11 @@ const RADIUS = 60;
 const START_X = GAME_WIDTH / 2;
 const START_Y = UI_HEIGHT + (GAME_HEIGHT - UI_HEIGHT) / 2;
 const DOUBLE_TAP_MS = 300;
+const FLICK_SAMPLE_MS = 120;
+const FLICK_SENSITIVITY = 1.2;
+const MAX_SPEED = 1400;
+const DECELERATION = 900;
+const STOP_SPEED = 8;
 
 class TestScene extends Phaser.Scene {
   constructor() {
@@ -29,18 +34,39 @@ class TestScene extends Phaser.Scene {
       RADIUS,
       0xffffff
     );
+    this.circle = circle;
+    this.circleVelocity = { x: 0, y: 0 };
 
     circle.setInteractive({ useHandCursor: true });
     this.input.setDraggable(circle);
 
     let dragged = false;
+    let dragSamples = [];
+    const addDragSample = (pointer) => {
+      const time = pointer.event?.timeStamp ?? this.time.now;
+      dragSamples.push({ x: pointer.x, y: pointer.y, time });
+      dragSamples = dragSamples.filter(
+        (sample) => time - sample.time <= FLICK_SAMPLE_MS
+      );
+    };
 
-    circle.on('pointerdown', () => {
+    circle.on('pointerdown', (pointer) => {
       dragged = false;
+      dragSamples = [
+        {
+          x: pointer.x,
+          y: pointer.y,
+          time: pointer.event?.timeStamp ?? this.time.now
+        }
+      ];
     });
 
-    circle.on('dragstart', () => {
+    circle.on('dragstart', (pointer) => {
       dragged = true;
+      this.circleVelocity.x = 0;
+      this.circleVelocity.y = 0;
+      dragSamples = [];
+      addDragSample(pointer);
     });
 
     circle.on('drag', (pointer, dragX, dragY) => {
@@ -48,10 +74,27 @@ class TestScene extends Phaser.Scene {
         Phaser.Math.Clamp(dragX, RADIUS, GAME_WIDTH - RADIUS),
         Phaser.Math.Clamp(dragY, UI_HEIGHT + RADIUS, GAME_HEIGHT - RADIUS)
       );
+      addDragSample(pointer);
     });
 
-    circle.on('pointerup', () => {
+    circle.on('pointerup', (pointer) => {
       if (dragged) {
+        addDragSample(pointer);
+        if (dragSamples.length >= 2) {
+          const firstSample = dragSamples[0];
+          const lastSample = dragSamples[dragSamples.length - 1];
+          const elapsed = (lastSample.time - firstSample.time) / 1000;
+          if (elapsed > 0) {
+            const velocityX =
+              ((lastSample.x - firstSample.x) / elapsed) * FLICK_SENSITIVITY;
+            const velocityY =
+              ((lastSample.y - firstSample.y) / elapsed) * FLICK_SENSITIVITY;
+            const speed = Math.hypot(velocityX, velocityY);
+            const scale = speed > MAX_SPEED ? MAX_SPEED / speed : 1;
+            this.circleVelocity.x = velocityX * scale;
+            this.circleVelocity.y = velocityY * scale;
+          }
+        }
         return;
       }
 
@@ -62,6 +105,8 @@ class TestScene extends Phaser.Scene {
     const reset = () => {
       circle.setPosition(START_X, START_Y);
       circle.setFillStyle(0xffffff);
+      this.circleVelocity.x = 0;
+      this.circleVelocity.y = 0;
     };
 
     const resetButton = this.add
@@ -93,6 +138,46 @@ class TestScene extends Phaser.Scene {
         lastTap = pointer.event.timeStamp;
       }
     });
+  }
+
+  update(_, delta) {
+    const velocity = this.circleVelocity;
+    let speed = Math.hypot(velocity.x, velocity.y);
+    if (speed <= STOP_SPEED) {
+      velocity.x = 0;
+      velocity.y = 0;
+      return;
+    }
+
+    const nextSpeed = Math.max(0, speed - DECELERATION * (delta / 1000));
+    const scale = nextSpeed / speed;
+    velocity.x *= scale;
+    velocity.y *= scale;
+
+    const circle = this.circle;
+    circle.x = Phaser.Math.Clamp(
+      circle.x + velocity.x * (delta / 1000),
+      RADIUS,
+      GAME_WIDTH - RADIUS
+    );
+    circle.y = Phaser.Math.Clamp(
+      circle.y + velocity.y * (delta / 1000),
+      UI_HEIGHT + RADIUS,
+      GAME_HEIGHT - RADIUS
+    );
+
+    if (
+      (circle.x === RADIUS && velocity.x < 0) ||
+      (circle.x === GAME_WIDTH - RADIUS && velocity.x > 0)
+    ) {
+      velocity.x = 0;
+    }
+    if (
+      (circle.y === UI_HEIGHT + RADIUS && velocity.y < 0) ||
+      (circle.y === GAME_HEIGHT - RADIUS && velocity.y > 0)
+    ) {
+      velocity.y = 0;
+    }
   }
 }
 
