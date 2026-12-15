@@ -52,7 +52,13 @@ class TestScene extends Phaser.Scene {
 
     circle.on('pointerdown', (pointer) => {
       dragged = false;
-      dragSamples = [{ x: pointer.x, y: pointer.y, time: pointer.event?.timeStamp ?? this.time.now }];
+      dragSamples = [
+        {
+          x: pointer.x,
+          y: pointer.y,
+          time: pointer.event?.timeStamp ?? this.time.now
+        }
+      ];
     });
 
     circle.on('dragstart', (pointer) => {
@@ -147,7 +153,6 @@ class TestScene extends Phaser.Scene {
     const scale = nextSpeed / speed;
     velocity.x *= scale;
     velocity.y *= scale;
-    speed = nextSpeed;
 
     const circle = this.circle;
     circle.x = Phaser.Math.Clamp(
