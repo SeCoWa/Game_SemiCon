@@ -13,6 +13,7 @@ const FLICK_SENSITIVITY = 1.2;
 const MAX_SPEED = 1400;
 const DECELERATION = 900;
 const STOP_SPEED = 8;
+const TAP_SLOP = 10;
 
 class TestScene extends Phaser.Scene {
   constructor() {
@@ -38,68 +39,62 @@ class TestScene extends Phaser.Scene {
     this.circleVelocity = { x: 0, y: 0 };
 
     circle.setInteractive({ useHandCursor: true });
-    this.input.setDraggable(circle);
 
-    let dragged = false;
-    let dragSamples = [];
-    const addDragSample = (pointer) => {
+    // The circle never follows the finger; releasing after a flick launches it
+    let flicking = false;
+    let moved = false;
+    let samples = [];
+    const addSample = (pointer) => {
       const time = pointer.event?.timeStamp ?? this.time.now;
-      dragSamples.push({ x: pointer.x, y: pointer.y, time });
-      dragSamples = dragSamples.filter(
-        (sample) => time - sample.time <= FLICK_SAMPLE_MS
-      );
+      samples.push({ x: pointer.x, y: pointer.y, time });
+      samples = samples.filter((sample) => time - sample.time <= FLICK_SAMPLE_MS);
     };
 
     circle.on('pointerdown', (pointer) => {
-      dragged = false;
-      dragSamples = [
-        {
-          x: pointer.x,
-          y: pointer.y,
-          time: pointer.event?.timeStamp ?? this.time.now
-        }
-      ];
-    });
-
-    circle.on('dragstart', (pointer) => {
-      dragged = true;
+      flicking = true;
+      moved = false;
+      samples = [];
       this.circleVelocity.x = 0;
       this.circleVelocity.y = 0;
-      dragSamples = [];
-      addDragSample(pointer);
+      addSample(pointer);
     });
 
-    circle.on('drag', (pointer, dragX, dragY) => {
-      circle.setPosition(
-        Phaser.Math.Clamp(dragX, RADIUS, GAME_WIDTH - RADIUS),
-        Phaser.Math.Clamp(dragY, UI_HEIGHT + RADIUS, GAME_HEIGHT - RADIUS)
-      );
-      addDragSample(pointer);
-    });
-
-    circle.on('pointerup', (pointer) => {
-      if (dragged) {
-        addDragSample(pointer);
-        if (dragSamples.length >= 2) {
-          const firstSample = dragSamples[0];
-          const lastSample = dragSamples[dragSamples.length - 1];
-          const elapsed = (lastSample.time - firstSample.time) / 1000;
-          if (elapsed > 0) {
-            const velocityX =
-              ((lastSample.x - firstSample.x) / elapsed) * FLICK_SENSITIVITY;
-            const velocityY =
-              ((lastSample.y - firstSample.y) / elapsed) * FLICK_SENSITIVITY;
-            const speed = Math.hypot(velocityX, velocityY);
-            const scale = speed > MAX_SPEED ? MAX_SPEED / speed : 1;
-            this.circleVelocity.x = velocityX * scale;
-            this.circleVelocity.y = velocityY * scale;
-          }
-        }
+    this.input.on('pointermove', (pointer) => {
+      if (!flicking) {
         return;
       }
+      addSample(pointer);
+      if (Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) > TAP_SLOP) {
+        moved = true;
+      }
+    });
 
-      const color = Phaser.Display.Color.RandomRGB();
-      circle.setFillStyle(color.color);
+    this.input.on('pointerup', (pointer) => {
+      if (!flicking) {
+        return;
+      }
+      flicking = false;
+      if (!moved) {
+        const color = Phaser.Display.Color.RandomRGB();
+        circle.setFillStyle(color.color);
+        return;
+      }
+      addSample(pointer);
+      if (samples.length < 2) {
+        return;
+      }
+      const first = samples[0];
+      const last = samples[samples.length - 1];
+      const elapsed = (last.time - first.time) / 1000;
+      if (elapsed <= 0) {
+        return;
+      }
+      const velocityX = ((last.x - first.x) / elapsed) * FLICK_SENSITIVITY;
+      const velocityY = ((last.y - first.y) / elapsed) * FLICK_SENSITIVITY;
+      const speed = Math.hypot(velocityX, velocityY);
+      const scale = speed > MAX_SPEED ? MAX_SPEED / speed : 1;
+      this.circleVelocity.x = velocityX * scale;
+      this.circleVelocity.y = velocityY * scale;
     });
 
     const reset = () => {
