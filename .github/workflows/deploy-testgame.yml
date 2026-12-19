@@ -22,18 +22,16 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: projects/TestGame/package-lock.json
+          cache-dependency-path: package-lock.json
       - uses: actions/configure-pages@v5.0.0
       - name: Install dependencies
         run: npm ci
-        working-directory: projects/TestGame
       - name: Build TestGame
         run: npm run build
-        working-directory: projects/TestGame
       - name: Prepare Pages artifact
         run: |
-          mkdir -p _site/projects/TestGame
-          cp -a projects/TestGame/dist/. _site/projects/TestGame/
+          mkdir -p _site
+          cp -a dist/. _site/
       - uses: actions/upload-pages-artifact@v3.0.1
         with:
           path: _site
