@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  base: '/GAMES/projects/TestGame/'
+  base: '/Game_SemiCon/'
 });
